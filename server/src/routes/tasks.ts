@@ -25,6 +25,7 @@ const patchTaskSchema = z
     title: z.string().trim().min(1).max(200).optional(),
     priority: priorityEnum.optional(),
     dueDate: dateShape.nullable().optional(),
+    starred: z.boolean().optional(),
   })
   .strict()
   .refine((obj) => Object.keys(obj).length > 0, { message: "at least one field required" });
@@ -36,9 +37,21 @@ interface TaskRow {
   status: "open" | "done";
   priority: "low" | "medium" | "high";
   dueDate: string | null;
+  starred: number;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
+}
+
+export interface SerializedTask extends Omit<TaskRow, "starred"> {
+  starred: boolean;
+}
+
+export function serializeTask(row: TaskRow): SerializedTask {
+  return {
+    ...row,
+    starred: Boolean(row.starred),
+  };
 }
 
 function requireList(listId: string): void {
@@ -81,14 +94,23 @@ tasksRouter.get("/lists/:listId/tasks", (req, res) => {
     clauses.push("dueDate IS NOT NULL AND dueDate < ?");
     params.push(String(req.query.dueBefore));
   }
+  if (req.query.starred !== undefined) {
+    if (req.query.starred === "true") {
+      clauses.push("starred = 1");
+    } else if (req.query.starred === "false") {
+      clauses.push("starred = 0");
+    } else {
+      throw new AppError(400, "validation_error", "starred must be 'true' or 'false'");
+    }
+  }
 
   const where = clauses.join(" AND ");
   const total = (db.prepare(`SELECT COUNT(*) as c FROM tasks WHERE ${where}`).get(...params) as { c: number })
     .c;
   const items = db
-    .prepare(`SELECT * FROM tasks WHERE ${where} ORDER BY createdAt DESC LIMIT ? OFFSET ?`)
-    .all(...params, limit, offset);
-  res.json({ items, total });
+    .prepare(`SELECT * FROM tasks WHERE ${where} ORDER BY starred DESC, createdAt DESC LIMIT ? OFFSET ?`)
+    .all(...params, limit, offset) as TaskRow[];
+  res.json({ items: items.map(serializeTask), total });
 });
 
 tasksRouter.post("/lists/:listId/tasks", rateLimit, validateBody(createTaskSchema), (req, res) => {
@@ -98,11 +120,11 @@ tasksRouter.post("/lists/:listId/tasks", rateLimit, validateBody(createTaskSchem
   const priority = req.body.priority ?? "medium";
   const dueDate = req.body.dueDate ?? null;
   db.prepare(
-    `INSERT INTO tasks (id, listId, title, status, priority, dueDate, createdAt, updatedAt, completedAt)
-     VALUES (?, ?, ?, 'open', ?, ?, ?, ?, NULL)`,
+    `INSERT INTO tasks (id, listId, title, status, priority, dueDate, starred, createdAt, updatedAt, completedAt)
+     VALUES (?, ?, ?, 'open', ?, ?, 0, ?, ?, NULL)`,
   ).run(id, req.params.listId, req.body.title, priority, dueDate, now, now);
   audit("task.create", id);
-  res.status(201).location(`/api/tasks/${id}`).json(requireTask(id));
+  res.status(201).location(`/api/tasks/${id}`).json(serializeTask(requireTask(id)));
 });
 
 tasksRouter.patch("/tasks/:id", rateLimit, validateBody(patchTaskSchema), (req, res) => {
@@ -110,30 +132,34 @@ tasksRouter.patch("/tasks/:id", rateLimit, validateBody(patchTaskSchema), (req, 
   const now = new Date().toISOString();
   const fields: string[] = [];
   const params: unknown[] = [];
-  for (const key of ["title", "priority", "dueDate"] as const) {
+  for (const key of ["title", "priority", "dueDate", "starred"] as const) {
     if (key in req.body) {
       fields.push(`${key} = ?`);
-      params.push(req.body[key] ?? null);
+      if (key === "starred") {
+        params.push(req.body.starred ? 1 : 0);
+      } else {
+        params.push(req.body[key] ?? null);
+      }
     }
   }
   fields.push("updatedAt = ?");
   params.push(now, req.params.id);
   db.prepare(`UPDATE tasks SET ${fields.join(", ")} WHERE id = ?`).run(...params);
   audit("task.update", req.params.id);
-  res.json(requireTask(req.params.id));
+  res.json(serializeTask(requireTask(req.params.id)));
 });
 
 tasksRouter.post("/tasks/:id/complete", rateLimit, (req, res) => {
   const task = requireTask(req.params.id);
   if (task.status === "done") throw new AppError(409, "already_done", "Task is already complete");
   const now = new Date().toISOString();
-  db.prepare("UPDATE tasks SET status = 'done', completedAt = ?, updatedAt = ? WHERE id = ?").run(
+  db.prepare("UPDATE tasks SET status = 'done', completedAt = ?, updatedAt = ?, starred = 0 WHERE id = ?").run(
     now,
     now,
     req.params.id,
   );
   audit("task.complete", req.params.id);
-  res.json(requireTask(req.params.id));
+  res.json(serializeTask(requireTask(req.params.id)));
 });
 
 tasksRouter.post("/tasks/:id/reopen", rateLimit, (req, res) => {
@@ -145,7 +171,7 @@ tasksRouter.post("/tasks/:id/reopen", rateLimit, (req, res) => {
     req.params.id,
   );
   audit("task.reopen", req.params.id);
-  res.json(requireTask(req.params.id));
+  res.json(serializeTask(requireTask(req.params.id)));
 });
 
 tasksRouter.delete("/tasks/:id", rateLimit, (req, res) => {

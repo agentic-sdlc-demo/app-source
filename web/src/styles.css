@@ -97,6 +97,25 @@ body {
   align-items: center;
   gap: 0.6rem;
 }
+.star-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0 0.2rem;
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.star-btn:hover,
+.star-btn:focus-visible {
+  color: #f59e0b;
+}
+.star-btn.starred {
+  color: #f59e0b;
+}
 .task-title {
   background: none;
   border: none;

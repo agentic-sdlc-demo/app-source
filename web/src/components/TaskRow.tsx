@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Priority, Task } from "../api/client";
+import { Priority, Task, TaskPatch } from "../api/client";
 
 interface Props {
   task: Task;
   onToggle: (task: Task) => void;
-  onUpdate: (id: string, patch: Partial<Pick<Task, "title" | "priority" | "dueDate">>) => void;
+  onUpdate: (id: string, patch: TaskPatch) => void;
   onDelete: (id: string) => void;
 }
 
@@ -29,6 +29,16 @@ export function TaskRow({ task, onToggle, onUpdate, onDelete }: Props) {
           onChange={() => onToggle(task)}
           aria-label={task.status === "done" ? `Reopen ${task.title}` : `Complete ${task.title}`}
         />
+        {task.status === "open" && (
+          <button
+            type="button"
+            className={`star-btn ${task.starred ? "starred" : ""}`}
+            onClick={() => onUpdate(task.id, { starred: !task.starred })}
+            aria-label={task.starred ? `Unstar ${task.title}` : `Star ${task.title}`}
+          >
+            {task.starred ? "★" : "☆"}
+          </button>
+        )}
         <button className="task-title" onClick={() => setExpanded((v) => !v)}>
           {task.title}
         </button>

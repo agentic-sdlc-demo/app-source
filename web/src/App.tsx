@@ -8,6 +8,7 @@ import {
   listTasks,
   reopenTask,
   Task,
+  TaskPatch,
   updateTask,
 } from "./api/client";
 import { AddTaskInput } from "./components/AddTaskInput";
@@ -35,6 +36,7 @@ export default function App() {
         status: filters.status,
         priority: filters.priority,
         dueBefore: filters.overdue ? today : undefined,
+        starred: filters.starred,
       });
       if (filters.dueToday) {
         items = items.filter((t) => t.dueDate === today);
@@ -65,6 +67,7 @@ export default function App() {
       status: "open",
       priority: "medium",
       dueDate: null,
+      starred: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       completedAt: null,
@@ -81,7 +84,17 @@ export default function App() {
 
   async function handleToggle(task: Task) {
     const wasDone = task.status === "done";
-    setTasks((prev) => prev.map((t) => (t.id === task.id ? { ...t, status: wasDone ? "open" : "done" } : t)));
+    setTasks((prev) =>
+      prev.map((t) =>
+        t.id === task.id
+          ? {
+              ...t,
+              status: wasDone ? "open" : "done",
+              starred: wasDone ? t.starred : false,
+            }
+          : t,
+      ),
+    );
     try {
       const updated = wasDone ? await reopenTask(task.id) : await completeTask(task.id);
       setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
@@ -91,11 +104,14 @@ export default function App() {
     }
   }
 
-  async function handleUpdate(id: string, patch: Partial<Pick<Task, "title" | "priority" | "dueDate">>) {
+  async function handleUpdate(id: string, patch: TaskPatch) {
+    const prevTasks = tasks;
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     try {
       const updated = await updateTask(id, patch);
       setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
     } catch (err) {
+      setTasks(prevTasks);
       showToast(err instanceof ApiError ? err.message : "Couldn't save changes");
     }
   }

@@ -5,6 +5,7 @@ export interface Filters {
   priority?: Priority;
   dueToday?: boolean;
   overdue?: boolean;
+  starred?: boolean;
 }
 
 interface Props {
@@ -17,6 +18,12 @@ const priorities: Priority[] = ["low", "medium", "high"];
 export function FilterBar({ filters, onChange }: Props) {
   return (
     <div className="filter-bar" role="group" aria-label="Filter tasks">
+      <button
+        className={filters.starred ? "chip active" : "chip"}
+        onClick={() => onChange({ ...filters, starred: filters.starred ? undefined : true })}
+      >
+        Starred
+      </button>
       <button
         className={filters.status === "open" ? "chip active" : "chip"}
         onClick={() => onChange({ ...filters, status: filters.status === "open" ? undefined : "open" })}

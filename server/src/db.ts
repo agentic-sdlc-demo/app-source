@@ -14,6 +14,17 @@ db.pragma("foreign_keys = ON");
 const schema = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
 db.exec(schema);
 
+export function migrateSchema(): void {
+  const columns = db.pragma("table_info(tasks)") as Array<{ name: string }>;
+  const hasStarred = columns.some((col) => col.name === "starred");
+  if (!hasStarred) {
+    db.exec("ALTER TABLE tasks ADD COLUMN starred INTEGER NOT NULL DEFAULT 0 CHECK (starred IN (0, 1));");
+  }
+  db.exec("CREATE INDEX IF NOT EXISTS idx_tasks_list_starred_created ON tasks(listId, starred DESC, createdAt DESC);");
+}
+
+migrateSchema();
+
 function seedDefaultList(): void {
   const existing = db.prepare("SELECT id FROM lists LIMIT 1").get();
   if (existing) return;

@@ -8,6 +8,7 @@ export interface Task {
   status: Status;
   priority: Priority;
   dueDate: string | null;
+  starred: boolean;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
@@ -49,13 +50,17 @@ export interface TaskFilters {
   status?: Status;
   priority?: Priority;
   dueBefore?: string;
+  starred?: boolean;
 }
+
+export type TaskPatch = Partial<Pick<Task, "title" | "priority" | "dueDate" | "starred">>;
 
 export async function listTasks(listId: string, filters: TaskFilters = {}): Promise<Task[]> {
   const params = new URLSearchParams();
   if (filters.status) params.set("status", filters.status);
   if (filters.priority) params.set("priority", filters.priority);
   if (filters.dueBefore) params.set("dueBefore", filters.dueBefore);
+  if (filters.starred !== undefined) params.set("starred", String(filters.starred));
   const qs = params.toString();
   const res = await fetch(`/api/lists/${listId}/tasks${qs ? `?${qs}` : ""}`);
   const data = await handle<{ items: Task[] }>(res);
@@ -76,7 +81,7 @@ export async function createTask(
 
 export async function updateTask(
   id: string,
-  patch: Partial<Pick<Task, "title" | "priority" | "dueDate">>,
+  patch: TaskPatch,
 ): Promise<Task> {
   const res = await fetch(`/api/tasks/${id}`, {
     method: "PATCH",

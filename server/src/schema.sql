@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','done')),
   priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low','medium','high')),
   dueDate TEXT,
+  starred INTEGER NOT NULL DEFAULT 0 CHECK (starred IN (0, 1)),
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL,
   completedAt TEXT
@@ -19,3 +20,4 @@ CREATE TABLE IF NOT EXISTS tasks (
 
 CREATE INDEX IF NOT EXISTS idx_tasks_listId ON tasks(listId);
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+CREATE INDEX IF NOT EXISTS idx_tasks_list_starred_created ON tasks(listId, starred DESC, createdAt DESC);
