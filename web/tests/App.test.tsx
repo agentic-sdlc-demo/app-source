@@ -50,8 +50,9 @@ describe("App (TAS-28, TAS-30, TAS-31)", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("combobox")).toHaveTextContent("Work Tasks");
+      // Tasks load in a separate effect after activeListId is set, so wait for it too.
+      expect(client.listTasks).toHaveBeenCalledWith("l2", expect.any(Object));
     });
-    expect(client.listTasks).toHaveBeenCalledWith("l2", expect.any(Object));
   });
 
   it("falls back to the first available list when localStorage is empty or invalid", async () => {
@@ -60,9 +61,9 @@ describe("App (TAS-28, TAS-30, TAS-31)", () => {
 
     await waitFor(() => {
       expect(screen.getByRole("combobox")).toHaveTextContent("Groceries");
+      expect(client.listTasks).toHaveBeenCalledWith("l1", expect.any(Object));
     });
     expect(localStorage.getItem("tasklist:activeListId")).toBe("l1");
-    expect(client.listTasks).toHaveBeenCalledWith("l1", expect.any(Object));
   });
 
   it("switches active list, persists to localStorage, and fetches tasks for new list", async () => {
