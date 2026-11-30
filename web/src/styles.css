@@ -43,15 +43,8 @@ body {
 .app-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  margin-bottom: 1.5rem;
-}
-
-.app-header-controls {
-  display: flex;
-  align-items: center;
   gap: 0.5rem;
+  margin-bottom: 1.5rem;
 }
 
 .list-switcher {
@@ -60,21 +53,27 @@ body {
 }
 
 .list-switcher-trigger {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.75rem;
+  gap: 0.6rem;
+  background: transparent;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
+  border-radius: 8px;
+  padding: 0.5rem 0.85rem;
+  font-size: 1.25rem;
+  font-weight: 700;
   color: var(--fg);
-  font-size: 1.15rem;
-  font-weight: 600;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .list-switcher-trigger:hover:not(:disabled) {
-  border-color: var(--accent);
+  background: rgba(0, 0, 0, 0.04);
+}
+
+.list-switcher-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .list-switcher-trigger:disabled {
@@ -91,28 +90,25 @@ body {
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  min-width: 220px;
-  max-height: 280px;
-  overflow-y: auto;
+  min-width: 240px;
+  max-width: 320px;
   background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
   z-index: 50;
-  padding: 0.25rem 0;
-}
-
-.list-switcher-group {
-  padding: 0.25rem 0;
+  padding: 0.35rem 0;
+  max-height: 280px;
+  overflow-y: auto;
 }
 
 .list-switcher-group-label {
-  padding: 0.25rem 0.75rem;
+  padding: 0.4rem 0.75rem 0.2rem;
   font-size: 0.75rem;
-  text-transform: uppercase;
   font-weight: 600;
-  color: var(--muted);
+  text-transform: uppercase;
   letter-spacing: 0.05em;
+  color: var(--muted);
 }
 
 .list-switcher-option {
@@ -120,14 +116,15 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 0.5rem 0.75rem;
-  cursor: pointer;
   font-size: 0.95rem;
   color: var(--fg);
+  cursor: pointer;
+  user-select: none;
 }
 
 .list-switcher-option:hover,
 .list-switcher-option.highlighted {
-  background: rgba(125, 125, 125, 0.12);
+  background: rgba(0, 0, 0, 0.05);
 }
 
 .list-switcher-option.selected {
@@ -135,40 +132,63 @@ body {
   color: var(--accent);
 }
 
-.star-toggle-btn {
+.list-switcher-option-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.star-badge {
+  color: #eab308;
+  margin-left: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.list-star-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 2.2rem;
-  height: 2.2rem;
+  background: transparent;
   border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--muted);
-  font-size: 1.15rem;
+  border-radius: 8px;
+  padding: 0.5rem;
   cursor: pointer;
-  line-height: 1;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  color: var(--muted);
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.star-toggle-btn:hover:not(:disabled) {
-  border-color: #f59e0b;
-  color: #f59e0b;
+.list-star-toggle:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.04);
+  color: #eab308;
 }
 
-.star-toggle-btn.starred {
-  color: #f59e0b;
-  border-color: #f59e0b;
+.list-star-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
-.star-toggle-btn:disabled {
+.list-star-toggle:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
-.star-badge {
-  color: #f59e0b;
-  font-size: 0.9rem;
+.list-star-toggle[data-starred="true"],
+.list-star-toggle .star-icon.filled {
+  color: #eab308;
+}
+
+@media (prefers-color-scheme: dark) {
+  .list-switcher-trigger:hover:not(:disabled),
+  .list-star-toggle:hover:not(:disabled),
+  .list-switcher-option:hover,
+  .list-switcher-option.highlighted {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .star-badge,
+  .list-star-toggle[data-starred="true"],
+  .list-star-toggle .star-icon.filled {
+    color: #facc15;
+  }
 }
 
 .add-task {

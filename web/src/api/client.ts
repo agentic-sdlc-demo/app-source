@@ -1,6 +1,14 @@
 export type Priority = "low" | "medium" | "high";
 export type Status = "open" | "done";
 
+export interface List {
+  id: string;
+  name: string;
+  starred: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface Task {
   id: string;
   listId: string;
@@ -11,14 +19,6 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
-}
-
-export interface List {
-  id: string;
-  name: string;
-  starred: boolean;
-  createdAt: string;
-  updatedAt: string;
 }
 
 interface ApiErrorBody {

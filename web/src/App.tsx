@@ -4,14 +4,13 @@ import {
   completeTask,
   createTask,
   deleteTask,
-  getDefaultList,
   getLists,
-  List,
   listTasks,
   reopenTask,
   Task,
   updateList,
   updateTask,
+  List,
 } from "./api/client";
 import { AddTaskInput } from "./components/AddTaskInput";
 import { ErrorState } from "./components/ErrorState";
@@ -25,89 +24,102 @@ type LoadState = "loading" | "ready" | "error";
 export default function App() {
   const [lists, setLists] = useState<List[]>([]);
   const [activeListId, setActiveListId] = useState<string | null>(null);
-  const [listsLoading, setListsLoading] = useState(true);
+  const [listsLoading, setListsLoading] = useState<boolean>(true);
+
   const [tasks, setTasks] = useState<Task[]>([]);
   const [filters, setFilters] = useState<Filters>({});
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [errorMessage, setErrorMessage] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
-  const fetchLists = useCallback(async () => {
-    setListsLoading(true);
-    try {
-      const data = await getLists();
-      const items = data.items;
-      setLists(items);
-      const storedId = localStorage.getItem("tasklist:activeListId");
-      let resolvedId: string | null = null;
-      if (storedId && items.some((l) => l.id === storedId)) {
-        resolvedId = storedId;
-      } else if (items.length > 0) {
-        const defaultList = await getDefaultList();
-        resolvedId = defaultList.id;
-        localStorage.setItem("tasklist:activeListId", resolvedId);
-      }
-      setActiveListId(resolvedId);
-      setListsLoading(false);
-    } catch (err) {
-      setErrorMessage(err instanceof ApiError ? err.message : "network error");
-      setLoadState("error");
-      setListsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchLists();
-  }, [fetchLists]);
-
-  const fetchTasks = useCallback(async () => {
-    if (!activeListId) {
-      setTasks([]);
-      if (!listsLoading) {
-        setLoadState("ready");
-      }
-      return;
-    }
-    setLoadState("loading");
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      let items = await listTasks(activeListId, {
-        status: filters.status,
-        priority: filters.priority,
-        dueBefore: filters.overdue ? today : undefined,
-      });
-      if (filters.dueToday) {
-        items = items.filter((t) => t.dueDate === today);
-      }
-      setTasks(items);
-      setLoadState("ready");
-    } catch (err) {
-      setErrorMessage(err instanceof ApiError ? err.message : "network error");
-      setLoadState("error");
-    }
-  }, [activeListId, filters, listsLoading]);
-
-  useEffect(() => {
-    if (activeListId) {
-      fetchTasks();
-    }
-  }, [fetchTasks, activeListId]);
-
   function showToast(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
   }
 
-  function handleSelectList(id: string) {
+  const fetchLists = useCallback(async () => {
+    setListsLoading(true);
+    try {
+      const data = await getLists();
+      const items = data.items ?? [];
+      setLists(items);
+
+      const storedId = localStorage.getItem("tasklist:activeListId");
+      let targetId: string | null = null;
+      if (storedId && items.some((l) => l.id === storedId)) {
+        targetId = storedId;
+      } else if (items.length > 0) {
+        targetId = items[0].id;
+        localStorage.setItem("tasklist:activeListId", targetId);
+      } else {
+        targetId = null;
+      }
+
+      setActiveListId(targetId);
+      setListsLoading(false);
+      return { items, targetId };
+    } catch (err) {
+      setListsLoading(false);
+      setErrorMessage(err instanceof ApiError ? err.message : "network error");
+      setLoadState("error");
+      return null;
+    }
+  }, []);
+
+  const fetchTasks = useCallback(
+    async (currentListId: string | null) => {
+      if (!currentListId) {
+        setTasks([]);
+        setLoadState("ready");
+        return;
+      }
+      setLoadState("loading");
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        let items = await listTasks(currentListId, {
+          status: filters.status,
+          priority: filters.priority,
+          dueBefore: filters.overdue ? today : undefined,
+        });
+        if (filters.dueToday) {
+          items = items.filter((t) => t.dueDate === today);
+        }
+        setTasks(items);
+        setLoadState("ready");
+      } catch (err) {
+        setErrorMessage(err instanceof ApiError ? err.message : "network error");
+        setLoadState("error");
+      }
+    },
+    [filters],
+  );
+
+  useEffect(() => {
+    fetchLists();
+  }, [fetchLists]);
+
+  useEffect(() => {
+    if (activeListId) {
+      fetchTasks(activeListId);
+    }
+  }, [activeListId, fetchTasks]);
+
+  const handleRetry = async () => {
+    const result = await fetchLists();
+    if (result && result.targetId) {
+      await fetchTasks(result.targetId);
+    }
+  };
+
+  const handleSelectList = (id: string) => {
     setActiveListId(id);
     localStorage.setItem("tasklist:activeListId", id);
-  }
+  };
 
-  async function handleStarToggle(id: string, nextStarred: boolean) {
+  const handleStarToggle = async (id: string, nextStarred: boolean) => {
     const prevLists = lists;
-    setLists((prev) =>
-      prev.map((l) => (l.id === id ? { ...l, starred: nextStarred, updatedAt: new Date().toISOString() } : l)),
-    );
+    // Optimistic update (<100ms)
+    setLists((prev) => prev.map((l) => (l.id === id ? { ...l, starred: nextStarred } : l)));
     try {
       const updated = await updateList(id, { starred: nextStarred });
       setLists((prev) => prev.map((l) => (l.id === id ? updated : l)));
@@ -115,15 +127,7 @@ export default function App() {
       setLists(prevLists);
       showToast("Couldn't update list starred status");
     }
-  }
-
-  function handleRetry() {
-    if (lists.length === 0) {
-      fetchLists();
-    } else if (activeListId) {
-      fetchTasks();
-    }
-  }
+  };
 
   async function handleAdd(title: string) {
     if (!activeListId) return;
@@ -155,7 +159,9 @@ export default function App() {
       const updated = wasDone ? await reopenTask(task.id) : await completeTask(task.id);
       setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
     } catch (err) {
-      await fetchTasks(); // reconcile with server state on a 409/error, per SPEC-001
+      if (activeListId) {
+        await fetchTasks(activeListId);
+      }
       showToast(err instanceof ApiError ? err.message : "Couldn't update task");
     }
   }
@@ -185,21 +191,19 @@ export default function App() {
   return (
     <main className="app">
       <header className="app-header">
-        <div className="app-header-controls">
-          <ListSwitcher
-            lists={lists}
-            activeListId={activeListId}
-            onSelectList={handleSelectList}
+        <ListSwitcher
+          lists={lists}
+          activeListId={activeListId}
+          onSelectList={handleSelectList}
+          disabled={listsLoading}
+        />
+        {activeList && (
+          <ListStarToggle
+            list={activeList}
+            onToggle={handleStarToggle}
             disabled={listsLoading}
           />
-          {activeList && (
-            <ListStarToggle
-              list={activeList}
-              onToggle={handleStarToggle}
-              disabled={listsLoading}
-            />
-          )}
-        </div>
+        )}
       </header>
       <AddTaskInput onAdd={handleAdd} />
       <FilterBar filters={filters} onChange={setFilters} />

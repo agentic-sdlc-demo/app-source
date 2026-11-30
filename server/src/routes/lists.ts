@@ -9,6 +9,9 @@ import { validateBody } from "../middleware/validate";
 
 export const listsRouter = Router();
 
+const createListSchema = z.object({ name: z.string().trim().min(1).max(100) }).strict();
+const patchListSchema = z.object({ starred: z.boolean() }).strict();
+
 export interface ListRow {
   id: string;
   name: string;
@@ -32,18 +35,15 @@ export function serializeList(row: ListRow): SerializedList {
   };
 }
 
-const createListSchema = z.object({ name: z.string().trim().min(1).max(100) }).strict();
-
-const patchListSchema = z.object({ starred: z.boolean() }).strict();
-
 listsRouter.get("/lists", (req, res) => {
   const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
   const offset = Math.max(0, Number(req.query.offset) || 0);
   const total = (db.prepare("SELECT COUNT(*) as c FROM lists").get() as { c: number }).c;
-  const rows = db
-    .prepare("SELECT * FROM lists ORDER BY starred DESC, createdAt ASC LIMIT ? OFFSET ?")
-    .all(limit, offset) as ListRow[];
-  const items = rows.map(serializeList);
+  const items = (
+    db
+      .prepare("SELECT * FROM lists ORDER BY starred DESC, createdAt ASC LIMIT ? OFFSET ?")
+      .all(limit, offset) as ListRow[]
+  ).map(serializeList);
   res.json({ items, total });
 });
 
@@ -57,14 +57,13 @@ listsRouter.post("/lists", rateLimit, validateBody(createListSchema), (req, res)
     now,
   );
   audit("list.create", id);
-  const created: SerializedList = {
+  res.status(201).location(`/api/lists/${id}`).json({
     id,
     name: req.body.name,
     starred: false,
     createdAt: now,
     updatedAt: now,
-  };
-  res.status(201).location(`/api/lists/${id}`).json(created);
+  });
 });
 
 listsRouter.patch("/lists/:id", rateLimit, validateBody(patchListSchema), (req, res) => {
@@ -73,8 +72,8 @@ listsRouter.patch("/lists/:id", rateLimit, validateBody(patchListSchema), (req, 
     throw new AppError(404, "not_found", "List not found");
   }
   const now = new Date().toISOString();
-  const starredInt = req.body.starred ? 1 : 0;
-  db.prepare("UPDATE lists SET starred = ?, updatedAt = ? WHERE id = ?").run(starredInt, now, req.params.id);
+  const starred = req.body.starred ? 1 : 0;
+  db.prepare("UPDATE lists SET starred = ?, updatedAt = ? WHERE id = ?").run(starred, now, req.params.id);
   audit("list.update", req.params.id);
   const updated = db.prepare("SELECT * FROM lists WHERE id = ?").get(req.params.id) as ListRow;
   res.json(serializeList(updated));

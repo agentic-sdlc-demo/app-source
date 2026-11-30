@@ -20,50 +20,43 @@ test("captures, completes, and deletes a task", async ({ page }) => {
   await expect(page.getByText("Write the demo script")).toHaveCount(0);
 });
 
-test("stars a list, pins in switcher, switches active list, and persists across reload", async ({ page }) => {
-  // Create a second list via API so we have multiple lists
-  await page.request.post("/api/lists", {
-    data: { name: "Project Roadmap" },
-  });
+test("stars a list, verifies switcher pinning, switches active list, and persists across reload", async ({
+  page,
+  request,
+}) => {
+  // Create a second list to switch between
+  const createRes = await request.post("/api/lists", { data: { name: "Work Projects" } });
+  expect(createRes.ok()).toBeTruthy();
 
   await page.goto("/");
 
-  // Verify active list is displayed in the switcher trigger
+  // 1. Verify default list is selected
   const switcher = page.getByRole("combobox");
-  await expect(switcher).toBeVisible();
+  await expect(switcher).toContainText("My Tasks");
 
-  // Star the active list
-  const activeListName = await switcher.innerText();
-  const starButton = page.getByRole("button", { name: new RegExp(`Star ${activeListName.trim()}`, "i") });
-  await expect(starButton).toBeVisible();
-  await starButton.click();
+  // 2. Star the default list
+  const starBtn = page.getByRole("button", { name: "Star My Tasks" });
+  await starBtn.click();
+  await expect(page.getByRole("button", { name: "Unstar My Tasks" })).toBeVisible();
 
-  // Verify star button updates to unstar
-  await expect(
-    page.getByRole("button", { name: new RegExp(`Unstar ${activeListName.trim()}`, "i") }),
-  ).toBeVisible();
-
-  // Open list switcher dropdown
+  // 3. Open list switcher and verify "My Tasks" is in the Starred section
   await switcher.click();
-
-  // Verify the list is in the pinned "Starred Lists" group
   const starredGroup = page.getByRole("group", { name: "Starred Lists" });
   await expect(starredGroup).toBeVisible();
+  await expect(starredGroup).toContainText("My Tasks");
 
-  // Switch to "Project Roadmap"
-  await page.getByRole("option", { name: "Project Roadmap" }).click();
-  await expect(switcher).toContainText("Project Roadmap");
+  // 4. Select "Work Projects" from the switcher
+  await page.getByRole("option", { name: "Work Projects" }).click();
+  await expect(switcher).toContainText("Work Projects");
 
-  // Add a task to "Project Roadmap"
+  // Add a task in "Work Projects"
   const input = page.getByLabel("New task title");
-  await input.fill("Launch v1.0");
+  await input.fill("Launch Q2 Goals");
   await input.press("Enter");
-  await expect(page.getByText("Launch v1.0")).toBeVisible();
+  await expect(page.getByText("Launch Q2 Goals")).toBeVisible();
 
-  // Reload page to verify localStorage persistence
+  // 5. Reload page and verify persistence from localStorage
   await page.reload();
-
-  // Active list should still be "Project Roadmap"
-  await expect(page.getByRole("combobox")).toContainText("Project Roadmap");
-  await expect(page.getByText("Launch v1.0")).toBeVisible();
+  await expect(page.getByRole("combobox")).toContainText("Work Projects");
+  await expect(page.getByText("Launch Q2 Goals")).toBeVisible();
 });

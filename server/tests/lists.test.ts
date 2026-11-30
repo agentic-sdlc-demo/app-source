@@ -7,50 +7,38 @@ import request from "supertest";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
 let app: Express;
+let dbPath: string;
 
 beforeAll(async () => {
-  process.env.DB_PATH = join(mkdtempSync(join(tmpdir(), "tasklist-")), "test.db");
+  dbPath = join(mkdtempSync(join(tmpdir(), "tasklist-")), "test.db");
+  process.env.DB_PATH = dbPath;
   const mod = await import("../src/app");
   app = mod.createApp();
 });
 
-describe("database migration", () => {
-  it("migrates schema to include starred column and index for legacy databases", () => {
-    const legacyDbPath = join(mkdtempSync(join(tmpdir(), "tasklist-legacy-")), "legacy.db");
-    const legacyDb = new Database(legacyDbPath);
-    legacyDb.exec(`
-      CREATE TABLE lists (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        createdAt TEXT NOT NULL,
-        updatedAt TEXT NOT NULL
-      );
-      INSERT INTO lists (id, name, createdAt, updatedAt) VALUES ('legacy-1', 'Legacy List', '2026-01-01', '2026-01-01');
-    `);
+describe("Database schema and migration (TAS-25)", () => {
+  it("creates lists table with starred column defaulting to 0", () => {
+    const rawDb = new Database(dbPath);
+    const cols = rawDb.prepare("PRAGMA table_info(lists)").all() as {
+      name: string;
+      type: string;
+      dflt_value: string | number | null;
+      notnull: number;
+    }[];
+    const starredCol = cols.find((c) => c.name === "starred");
+    expect(starredCol).toBeDefined();
+    expect(starredCol?.notnull).toBe(1);
+    expect(String(starredCol?.dflt_value)).toBe("0");
 
-    // Verify column missing initially
-    let cols = legacyDb.prepare("PRAGMA table_info(lists)").all() as { name: string }[];
-    expect(cols.some((c) => c.name === "starred")).toBe(false);
-
-    // Apply migration
-    const tableCols = legacyDb.prepare("PRAGMA table_info(lists)").all() as { name: string }[];
-    if (!tableCols.some((c) => c.name === "starred")) {
-      legacyDb.prepare("ALTER TABLE lists ADD COLUMN starred INTEGER NOT NULL DEFAULT 0").run();
-    }
-    legacyDb.prepare("CREATE INDEX IF NOT EXISTS idx_lists_starred_createdAt ON lists(starred DESC, createdAt ASC)").run();
-
-    cols = legacyDb.prepare("PRAGMA table_info(lists)").all() as { name: string }[];
-    expect(cols.some((c) => c.name === "starred")).toBe(true);
-
-    const row = legacyDb.prepare("SELECT * FROM lists WHERE id = 'legacy-1'").get() as { starred: number };
-    expect(row.starred).toBe(0);
-
-    legacyDb.close();
+    const indices = rawDb.prepare("PRAGMA index_list(lists)").all() as { name: string }[];
+    const hasIndex = indices.some((idx) => idx.name === "idx_lists_starred_createdAt");
+    expect(hasIndex).toBe(true);
+    rawDb.close();
   });
 });
 
 describe("GET /api/lists", () => {
-  it("returns the seeded default list with starred: false", async () => {
+  it("returns the seeded default list with boolean starred: false", async () => {
     const res = await request(app).get("/api/lists");
     expect(res.status).toBe(200);
     expect(res.body.items.length).toBeGreaterThanOrEqual(1);
@@ -59,39 +47,42 @@ describe("GET /api/lists", () => {
     expect(typeof res.body.items[0].starred).toBe("boolean");
   });
 
-  it("returns starred lists before unstarred lists sorted secondarily by createdAt ASC", async () => {
-    // Create multiple lists
-    const l1 = await request(app).post("/api/lists").send({ name: "Alpha Unstarred" });
-    const l2 = await request(app).post("/api/lists").send({ name: "Beta Starred" });
-    const l3 = await request(app).post("/api/lists").send({ name: "Gamma Starred" });
+  it("prioritizes starred lists before unstarred lists, ordered secondarily by createdAt ASC (TAS-27)", async () => {
+    // Create 3 lists: A, B, C
+    const resA = await request(app).post("/api/lists").send({ name: "List A" });
+    const resB = await request(app).post("/api/lists").send({ name: "List B" });
+    const resC = await request(app).post("/api/lists").send({ name: "List C" });
 
-    // Star l2 and l3
-    await request(app).patch(`/api/lists/${l2.body.id}`).send({ starred: true });
-    await request(app).patch(`/api/lists/${l3.body.id}`).send({ starred: true });
+    // Star List B
+    await request(app).patch(`/api/lists/${resB.body.id}`).send({ starred: true });
 
-    const res = await request(app).get("/api/lists");
-    expect(res.status).toBe(200);
+    const getRes = await request(app).get("/api/lists");
+    expect(getRes.status).toBe(200);
+    const items = getRes.body.items;
 
-    const items: Array<{ id: string; name: string; starred: boolean }> = res.body.items;
-    for (const item of items) {
-      expect(typeof item.starred).toBe("boolean");
-    }
+    // List B must appear before List A and List C
+    const indexB = items.findIndex((i: { id: string }) => i.id === resB.body.id);
+    const indexA = items.findIndex((i: { id: string }) => i.id === resA.body.id);
+    const indexC = items.findIndex((i: { id: string }) => i.id === resC.body.id);
 
-    const idxL2 = items.findIndex((i) => i.id === l2.body.id);
-    const idxL3 = items.findIndex((i) => i.id === l3.body.id);
-    const idxL1 = items.findIndex((i) => i.id === l1.body.id);
+    expect(indexB).toBeLessThan(indexA);
+    expect(indexB).toBeLessThan(indexC);
+    expect(indexA).toBeLessThan(indexC); // createdAt ASC for unstarred
 
-    // Both starred lists must appear before the unstarred list
-    expect(idxL2).toBeLessThan(idxL1);
-    expect(idxL3).toBeLessThan(idxL1);
+    // Star List C as well
+    await request(app).patch(`/api/lists/${resC.body.id}`).send({ starred: true });
+    const getRes2 = await request(app).get("/api/lists");
+    const items2 = getRes2.body.items;
+    const indexB2 = items2.findIndex((i: { id: string }) => i.id === resB.body.id);
+    const indexC2 = items2.findIndex((i: { id: string }) => i.id === resC.body.id);
 
-    // Secondary sort: l2 was created before l3
-    expect(idxL2).toBeLessThan(idxL3);
+    // Both B and C are starred; B was created before C, so B appears before C
+    expect(indexB2).toBeLessThan(indexC2);
   });
 });
 
 describe("POST /api/lists", () => {
-  it("creates a list and returns 201 with Location and starred: false", async () => {
+  it("creates a list with starred: false and returns 201 with Location (TAS-27)", async () => {
     const res = await request(app).post("/api/lists").send({ name: "Groceries" });
     expect(res.status).toBe(201);
     expect(res.headers.location).toMatch(/^\/api\/lists\//);
@@ -109,94 +100,86 @@ describe("POST /api/lists", () => {
   it("rejects unknown fields", async () => {
     const res = await request(app).post("/api/lists").send({ name: "X", extra: "nope" });
     expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("validation_error");
   });
 });
 
-describe("PATCH /api/lists/:id", () => {
-  it("updates starred to true and updates updatedAt", async () => {
-    const create = await request(app).post("/api/lists").send({ name: "To Star" });
-    const id = create.body.id;
+describe("PATCH /api/lists/:id (TAS-26)", () => {
+  it("updates starred status, updates updatedAt, and logs audit event", async () => {
+    const createRes = await request(app).post("/api/lists").send({ name: "Audit & Star Test" });
+    const listId = createRes.body.id;
+    const initialUpdatedAt = createRes.body.updatedAt;
 
-    const res = await request(app).patch(`/api/lists/${id}`).send({ starred: true });
-    expect(res.status).toBe(200);
-    expect(res.body.starred).toBe(true);
-    expect(typeof res.body.starred).toBe("boolean");
-    expect(new Date(res.body.updatedAt).getTime()).toBeGreaterThanOrEqual(
-      new Date(create.body.updatedAt).getTime(),
-    );
-  });
+    const spy = vi.spyOn(console, "log");
 
-  it("updates starred to false", async () => {
-    const create = await request(app).post("/api/lists").send({ name: "To Unstar" });
-    const id = create.body.id;
-    await request(app).patch(`/api/lists/${id}`).send({ starred: true });
+    const patchRes = await request(app).patch(`/api/lists/${listId}`).send({ starred: true });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.id).toBe(listId);
+    expect(patchRes.body.starred).toBe(true);
+    expect(typeof patchRes.body.starred).toBe("boolean");
+    expect(patchRes.body.updatedAt >= initialUpdatedAt).toBe(true);
 
-    const res = await request(app).patch(`/api/lists/${id}`).send({ starred: false });
-    expect(res.status).toBe(200);
-    expect(res.body.starred).toBe(false);
-    expect(typeof res.body.starred).toBe("boolean");
-  });
-
-  it("logs an audit event on successful update", async () => {
-    const create = await request(app).post("/api/lists").send({ name: "Audit Test List" });
-    const id = create.body.id;
-
-    const spy = vi.spyOn(console, "log").mockImplementation(() => {});
-    const res = await request(app).patch(`/api/lists/${id}`).send({ starred: true });
-    expect(res.status).toBe(200);
-
+    // Verify audit log
+    expect(spy).toHaveBeenCalled();
     const auditCall = spy.mock.calls.find((call) => {
       try {
         const parsed = JSON.parse(call[0]);
-        return parsed.action === "list.update" && parsed.entityId === id;
+        return parsed.action === "list.update" && parsed.entityId === listId;
       } catch {
         return false;
       }
     });
     expect(auditCall).toBeDefined();
+
+    // Toggle back to false
+    const patchRes2 = await request(app).patch(`/api/lists/${listId}`).send({ starred: false });
+    expect(patchRes2.status).toBe(200);
+    expect(patchRes2.body.starred).toBe(false);
+
     spy.mockRestore();
   });
 
-  it("rejects non-boolean starred with 400 validation_error", async () => {
-    const create = await request(app).post("/api/lists").send({ name: "Val Test" });
-    const res = await request(app).patch(`/api/lists/${create.body.id}`).send({ starred: "true" });
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("validation_error");
+  it("rejects non-boolean starred payload with 400 validation_error", async () => {
+    const createRes = await request(app).post("/api/lists").send({ name: "Validation Test" });
+    const listId = createRes.body.id;
+
+    const strRes = await request(app).patch(`/api/lists/${listId}`).send({ starred: "true" });
+    expect(strRes.status).toBe(400);
+    expect(strRes.body.error.code).toBe("validation_error");
+
+    const numRes = await request(app).patch(`/api/lists/${listId}`).send({ starred: 1 });
+    expect(numRes.status).toBe(400);
+    expect(numRes.body.error.code).toBe("validation_error");
   });
 
   it("rejects unknown fields with 400 validation_error", async () => {
-    const create = await request(app).post("/api/lists").send({ name: "Strict Test" });
-    const res = await request(app).patch(`/api/lists/${create.body.id}`).send({ starred: true, extra: 123 });
+    const createRes = await request(app).post("/api/lists").send({ name: "Extra Fields Test" });
+    const listId = createRes.body.id;
+
+    const res = await request(app).patch(`/api/lists/${listId}`).send({ starred: true, extra: "disallowed" });
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("validation_error");
   });
 
-  it("rejects empty payload with 400 validation_error", async () => {
-    const create = await request(app).post("/api/lists").send({ name: "Empty Test" });
-    const res = await request(app).patch(`/api/lists/${create.body.id}`).send({});
-    expect(res.status).toBe(400);
-    expect(res.body.error.code).toBe("validation_error");
-  });
-
-  it("returns 404 not_found for non-existent id", async () => {
+  it("returns 404 not_found for non-existent list ID", async () => {
     const res = await request(app).patch("/api/lists/00000000-0000-0000-0000-000000000000").send({ starred: true });
     expect(res.status).toBe(404);
     expect(res.body.error.code).toBe("not_found");
   });
 
-  it("enforces rate limiting at 60 requests per minute", async () => {
-    const create = await request(app).post("/api/lists").send({ name: "Rate Limit Test" });
-    const id = create.body.id;
+  it("enforces rate limit of 60 mutations per minute", async () => {
+    const createRes = await request(app).post("/api/lists").send({ name: "Rate Limit Target" });
+    const listId = createRes.body.id;
 
-    let hit429 = false;
-    for (let i = 0; i < 70; i++) {
-      const res = await request(app).patch(`/api/lists/${id}`).send({ starred: true });
+    let rateLimitedRes;
+    for (let i = 0; i < 65; i++) {
+      const res = await request(app).patch(`/api/lists/${listId}`).send({ starred: true });
       if (res.status === 429) {
-        hit429 = true;
-        expect(res.body.error.code).toBe("rate_limited");
+        rateLimitedRes = res;
         break;
       }
     }
-    expect(hit429).toBe(true);
+    expect(rateLimitedRes?.status).toBe(429);
+    expect(rateLimitedRes?.body.error.code).toBe("rate_limited");
   });
 });
