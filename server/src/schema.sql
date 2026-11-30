@@ -1,6 +1,7 @@
 CREATE TABLE IF NOT EXISTS lists (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  starred INTEGER NOT NULL DEFAULT 0 CHECK (starred IN (0, 1)),
   createdAt TEXT NOT NULL,
   updatedAt TEXT NOT NULL
 );
