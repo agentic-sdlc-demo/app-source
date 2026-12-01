@@ -57,6 +57,16 @@ describe("OpenAPI specification delivery (TAS-34, TAS-37)", () => {
     expect(schemas).toHaveProperty("CreateTaskRequest");
     expect(schemas).toHaveProperty("PatchTaskRequest");
 
+    // Check ErrorResponse error codes enum (TAS-34)
+    expect(schemas.ErrorResponse.properties.error.properties.code.enum).toEqual([
+      "validation_error",
+      "not_found",
+      "already_done",
+      "already_open",
+      "rate_limited",
+      "internal_error",
+    ]);
+
     // Compare with raw file on disk
     const diskContent = readFileSync(join(__dirname, "../../docs/openapi.yaml"), "utf-8");
     expect(res.text).toBe(diskContent);

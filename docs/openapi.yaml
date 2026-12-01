@@ -499,6 +499,13 @@ components:
             code:
               type: string
               description: Machine-readable error code
+              enum:
+                - validation_error
+                - not_found
+                - already_done
+                - already_open
+                - rate_limited
+                - internal_error
             message:
               type: string
               description: Human-readable error message
