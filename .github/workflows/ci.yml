@@ -24,9 +24,7 @@ jobs:
         with:
           node-version: 20
       - name: Install dependencies
-        run: |
-          npm install --package-lock-only || true
-          npm ci || npm install
+        run: npm ci
       - name: Lint OpenAPI spec
         run: npm run lint:spec
       - name: Test

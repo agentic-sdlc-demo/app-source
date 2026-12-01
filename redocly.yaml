@@ -1,2 +1,5 @@
 extends:
   - recommended
+rules:
+  # The API has no authentication (single local user), so the spec declares no security.
+  security-defined: off
