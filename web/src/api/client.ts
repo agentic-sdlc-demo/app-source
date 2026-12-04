@@ -1,14 +1,6 @@
 export type Priority = "low" | "medium" | "high";
 export type Status = "open" | "done";
 
-export interface List {
-  id: string;
-  name: string;
-  starred: boolean;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface Task {
   id: string;
   listId: string;
@@ -16,6 +8,7 @@ export interface Task {
   status: Status;
   priority: Priority;
   dueDate: string | null;
+  starred: boolean;
   createdAt: string;
   updatedAt: string;
   completedAt: string | null;
@@ -47,25 +40,9 @@ async function handle<T>(res: Response): Promise<T> {
   return res.json();
 }
 
-export async function getLists(): Promise<{ items: List[]; total: number }> {
+export async function getDefaultList(): Promise<{ id: string; name: string }> {
   const res = await fetch("/api/lists");
-  return handle<{ items: List[]; total: number }>(res);
-}
-
-export async function updateList(id: string, patch: { starred: boolean }): Promise<List> {
-  const res = await fetch(`/api/lists/${id}`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(patch),
-  });
-  return handle<List>(res);
-}
-
-export async function getDefaultList(): Promise<List> {
-  const data = await getLists();
-  if (!data.items || data.items.length === 0) {
-    throw new ApiError("not_found", "No lists available");
-  }
+  const data = await handle<{ items: { id: string; name: string }[] }>(res);
   return data.items[0];
 }
 
@@ -100,7 +77,7 @@ export async function createTask(
 
 export async function updateTask(
   id: string,
-  patch: Partial<Pick<Task, "title" | "priority" | "dueDate">>,
+  patch: Partial<Pick<Task, "title" | "priority" | "dueDate" | "starred">>,
 ): Promise<Task> {
   const res = await fetch(`/api/tasks/${id}`, {
     method: "PATCH",

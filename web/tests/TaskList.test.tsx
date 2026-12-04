@@ -10,6 +10,7 @@ const baseTask: Task = {
   status: "open",
   priority: "medium",
   dueDate: null,
+  starred: false,
   createdAt: "2026-01-01T00:00:00.000Z",
   updatedAt: "2026-01-01T00:00:00.000Z",
   completedAt: null,
@@ -31,5 +32,50 @@ describe("TaskList", () => {
   it("does not render a Done section when nothing is done", () => {
     render(<TaskList tasks={[baseTask]} onToggle={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} />);
     expect(screen.queryByText(/^Done/)).not.toBeInTheDocument();
+  });
+
+  it("renders starred open tasks above unstarred open tasks", () => {
+    const unstarred: Task = {
+      ...baseTask,
+      id: "u1",
+      title: "Unstarred Open Task",
+      starred: false,
+      createdAt: "2026-01-02T00:00:00.000Z",
+    };
+    const starred: Task = {
+      ...baseTask,
+      id: "s1",
+      title: "Starred Open Task",
+      starred: true,
+      createdAt: "2026-01-01T00:00:00.000Z",
+    };
+    render(<TaskList tasks={[unstarred, starred]} onToggle={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} />);
+    const listItems = screen.getByRole("heading", { name: /^Open/ }).parentElement!.querySelectorAll("li");
+    expect(listItems[0]).toHaveTextContent("Starred Open Task");
+    expect(listItems[1]).toHaveTextContent("Unstarred Open Task");
+  });
+
+  it("renders starred done tasks above unstarred done tasks", () => {
+    const unstarred: Task = {
+      ...baseTask,
+      id: "du1",
+      title: "Unstarred Done Task",
+      status: "done",
+      starred: false,
+      completedAt: "2026-01-02T00:00:00.000Z",
+    };
+    const starred: Task = {
+      ...baseTask,
+      id: "ds1",
+      title: "Starred Done Task",
+      status: "done",
+      starred: true,
+      completedAt: "2026-01-01T00:00:00.000Z",
+    };
+    render(<TaskList tasks={[unstarred, starred]} onToggle={vi.fn()} onUpdate={vi.fn()} onDelete={vi.fn()} />);
+    const details = screen.getByText(/^Done/).closest("details");
+    const listItems = details!.querySelectorAll("li");
+    expect(listItems[0]).toHaveTextContent("Starred Done Task");
+    expect(listItems[1]).toHaveTextContent("Unstarred Done Task");
   });
 });
