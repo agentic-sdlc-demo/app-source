@@ -2,6 +2,7 @@ import path from "node:path";
 import express, { Express } from "express";
 import { errorHandler, notFound } from "./middleware/errors";
 import { recordRequest } from "./metrics";
+import { docsRouter } from "./routes/docs";
 import { healthRouter } from "./routes/health";
 import { listsRouter } from "./routes/lists";
 import { tasksRouter } from "./routes/tasks";
@@ -29,10 +30,11 @@ export function createApp(): Express {
   app.use(healthRouter);
   app.use("/api", listsRouter);
   app.use("/api", tasksRouter);
+  app.use("/docs", docsRouter);
 
   const webDist = path.join(__dirname, "..", "..", "web", "dist");
   app.use(express.static(webDist));
-  app.get(/^(?!\/api).*/, (_req, res, next) => {
+  app.get(/^(?!\/(?:api|docs)(?:$|\/)).*/, (_req, res, next) => {
     res.sendFile(path.join(webDist, "index.html"), (err) => {
       if (err) next();
     });

@@ -1,0 +1,696 @@
+openapi: 3.1.0
+info:
+  title: Tasklist API
+  version: 1.0.0
+  description: REST API for managing task lists and tasks.
+servers:
+  - url: /
+    description: Current host
+tags:
+  - name: lists
+    description: Operations on task lists
+  - name: tasks
+    description: Operations on tasks
+  - name: operations
+    description: Service health and metrics
+paths:
+  /api/lists:
+    get:
+      tags:
+        - lists
+      summary: List task lists
+      description: Retrieve a paginated collection of task lists.
+      operationId: getLists
+      parameters:
+        - name: limit
+          in: query
+          description: Maximum number of lists to return
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          description: Number of lists to skip
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Paginated collection of task lists
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListCollection'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - lists
+      summary: Create a task list
+      description: Create a new task list.
+      operationId: createList
+      requestBody:
+        description: List creation payload (max 100kb)
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateListRequest'
+      responses:
+        '201':
+          description: List created successfully
+          headers:
+            Location:
+              description: "/api/lists/{id}"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/List'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/lists/{listId}/tasks:
+    get:
+      tags:
+        - tasks
+      summary: List tasks for a list
+      description: Retrieve a paginated collection of tasks belonging to a specific list.
+      operationId: getTasksForList
+      parameters:
+        - name: listId
+          in: path
+          description: ID of the list
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: limit
+          in: query
+          description: Maximum number of tasks to return
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+        - name: offset
+          in: query
+          description: Number of tasks to skip
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: status
+          in: query
+          description: Filter tasks by completion status
+          required: false
+          schema:
+            type: string
+            enum:
+              - open
+              - done
+        - name: priority
+          in: query
+          description: Filter tasks by priority level
+          required: false
+          schema:
+            type: string
+            enum:
+              - low
+              - medium
+              - high
+        - name: dueBefore
+          in: query
+          description: Filter tasks due before this date (YYYY-MM-DD)
+          required: false
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Paginated collection of tasks
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskCollection'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: List not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - tasks
+      summary: Create a task in a list
+      description: Create a new task within a specific list.
+      operationId: createTaskForList
+      parameters:
+        - name: listId
+          in: path
+          description: ID of the list to add the task to
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        description: Task creation payload (max 100kb)
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Task created successfully
+          headers:
+            Location:
+              description: "/api/tasks/{id}"
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: List not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/tasks/{id}:
+    patch:
+      tags:
+        - tasks
+      summary: Update a task
+      description: Update attributes of an existing task.
+      operationId: patchTask
+      parameters:
+        - name: id
+          in: path
+          description: ID of the task to update
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        description: Task patch payload (max 100kb)
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchTaskRequest'
+      responses:
+        '200':
+          description: Task updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '400':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - tasks
+      summary: Delete a task
+      description: Delete an existing task by ID.
+      operationId: deleteTask
+      parameters:
+        - name: id
+          in: path
+          description: ID of the task to delete
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Task deleted successfully
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/tasks/{id}/complete:
+    post:
+      tags:
+        - tasks
+      summary: Complete a task
+      description: Mark an open task as complete.
+      operationId: completeTask
+      parameters:
+        - name: id
+          in: path
+          description: ID of the task to mark as complete
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Task marked as complete
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Task is already complete
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/tasks/{id}/reopen:
+    post:
+      tags:
+        - tasks
+      summary: Reopen a task
+      description: Reopen a completed task.
+      operationId: reopenTask
+      parameters:
+        - name: id
+          in: path
+          description: ID of the task to reopen
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Task reopened successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
+        '404':
+          description: Task not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Task is already open
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '429':
+          description: Rate limited
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /healthz:
+    get:
+      tags:
+        - operations
+      summary: Health check
+      description: Returns health status of the service.
+      operationId: getHealth
+      responses:
+        '200':
+          description: Health check OK
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Service health status response
+                required:
+                  - status
+                properties:
+                  status:
+                    type: string
+                    description: Health status string
+                    example: ok
+
+  /metrics:
+    get:
+      tags:
+        - operations
+      summary: Application metrics
+      description: Returns operational performance metrics.
+      operationId: getMetrics
+      responses:
+        '200':
+          description: Operational metrics
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Service operational metrics response
+                required:
+                  - requestCount
+                  - errorCount
+                  - p50_ms
+                  - p95_ms
+                  - p99_ms
+                properties:
+                  requestCount:
+                    type: integer
+                    description: Total requests handled
+                  errorCount:
+                    type: integer
+                    description: Total requests resulting in 5xx errors
+                  p50_ms:
+                    type: number
+                    description: 50th percentile latency in milliseconds
+                  p95_ms:
+                    type: number
+                    description: 95th percentile latency in milliseconds
+                  p99_ms:
+                    type: number
+                    description: 99th percentile latency in milliseconds
+
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      description: Standard API error response format
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          description: Error details
+          required:
+            - code
+            - message
+          properties:
+            code:
+              type: string
+              description: Machine-readable error code
+              enum:
+                - validation_error
+                - not_found
+                - already_done
+                - already_open
+                - rate_limited
+                - internal_error
+            message:
+              type: string
+              description: Human-readable error message
+
+    List:
+      type: object
+      description: A task list entity
+      required:
+        - id
+        - name
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the list
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Name of the task list
+        createdAt:
+          type: string
+          format: date-time
+          description: Creation timestamp
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last update timestamp
+
+    Task:
+      type: object
+      description: A task item entity
+      required:
+        - id
+        - listId
+        - title
+        - status
+        - priority
+        - dueDate
+        - createdAt
+        - updatedAt
+        - completedAt
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique identifier of the task
+        listId:
+          type: string
+          format: uuid
+          description: ID of the parent task list
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Title describing the task
+        status:
+          type: string
+          enum:
+            - open
+            - done
+          description: Current completion status
+        priority:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+          description: Priority level of the task
+        dueDate:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: Optional due date for the task in YYYY-MM-DD format, or null
+        createdAt:
+          type: string
+          format: date-time
+          description: Creation timestamp
+        updatedAt:
+          type: string
+          format: date-time
+          description: Last update timestamp
+        completedAt:
+          type:
+            - string
+            - 'null'
+          format: date-time
+          description: Completion timestamp, or null if open
+
+    ListCollection:
+      type: object
+      description: Paginated collection of task lists
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          description: Array of task lists
+          items:
+            $ref: '#/components/schemas/List'
+        total:
+          type: integer
+          minimum: 0
+          description: Total count of matching lists
+
+    TaskCollection:
+      type: object
+      description: Paginated collection of tasks
+      required:
+        - items
+        - total
+      properties:
+        items:
+          type: array
+          description: Array of tasks
+          items:
+            $ref: '#/components/schemas/Task'
+        total:
+          type: integer
+          minimum: 0
+          description: Total count of matching tasks
+
+    CreateListRequest:
+      type: object
+      description: Request body for creating a new task list
+      required:
+        - name
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Name of the task list
+
+    CreateTaskRequest:
+      type: object
+      description: Request body for creating a new task
+      required:
+        - title
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Title of the task
+        priority:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+          default: medium
+          description: Priority of the task
+        dueDate:
+          type: string
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          description: Due date in YYYY-MM-DD format
+
+    PatchTaskRequest:
+      type: object
+      description: Request body for updating an existing task
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: Updated title of the task
+        priority:
+          type: string
+          enum:
+            - low
+            - medium
+            - high
+          description: Updated priority of the task
+        dueDate:
+          type:
+            - string
+            - 'null'
+          pattern: '^\d{4}-\d{2}-\d{2}$'
+          description: Updated due date in YYYY-MM-DD format, or null to clear

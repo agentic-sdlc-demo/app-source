@@ -15,6 +15,7 @@ COPY package.json ./
 COPY server/package.json server/package.json
 COPY web/package.json web/package.json
 RUN npm install
+COPY docs ./docs
 COPY server ./server
 RUN npm run build --workspace=server
 
