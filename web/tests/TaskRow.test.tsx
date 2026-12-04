@@ -61,8 +61,11 @@ describe("TaskRow", () => {
     const onUpdate = vi.fn();
     render(<TaskRow task={baseTask} onToggle={vi.fn()} onUpdate={onUpdate} onDelete={vi.fn()} />);
     const btn = screen.getByRole("button", { name: "Star Write tests" });
-    fireEvent.keyDown(btn, { key: "Enter", code: "Enter" });
-    fireEvent.click(btn);
+    fireEvent.keyDown(btn, { key: "Enter" });
+    expect(onUpdate).toHaveBeenCalledWith("t1", { starred: true });
+
+    onUpdate.mockClear();
+    fireEvent.keyDown(btn, { key: " " });
     expect(onUpdate).toHaveBeenCalledWith("t1", { starred: true });
   });
 });

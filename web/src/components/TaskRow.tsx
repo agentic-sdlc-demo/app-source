@@ -36,6 +36,13 @@ export function TaskRow({ task, onToggle, onUpdate, onDelete }: Props) {
             e.stopPropagation();
             onUpdate(task.id, { starred: !task.starred });
           }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              e.stopPropagation();
+              onUpdate(task.id, { starred: !task.starred });
+            }
+          }}
           aria-label={task.starred ? `Unstar ${task.title}` : `Star ${task.title}`}
           aria-pressed={task.starred}
         >
