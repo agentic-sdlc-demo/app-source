@@ -24,110 +24,86 @@ type LoadState = "loading" | "ready" | "error";
 export default function App() {
   const [lists, setLists] = useState<List[]>([]);
   const [activeListId, setActiveListId] = useState<string | null>(null);
-  const [listsLoading, setListsLoading] = useState<boolean>(true);
-
   const [tasks, setTasks] = useState<Task[]>([]);
   const [filters, setFilters] = useState<Filters>({});
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [errorMessage, setErrorMessage] = useState("");
   const [toast, setToast] = useState<string | null>(null);
 
+  const loadLists = useCallback(async () => {
+    setLoadState("loading");
+    try {
+      const res = await getLists();
+      const items = res.items;
+      setLists(items);
+      const storedId = localStorage.getItem("tasklist:activeListId");
+      let resolvedId: string | null = null;
+      if (storedId && items.some((l) => l.id === storedId)) {
+        resolvedId = storedId;
+      } else if (items.length > 0) {
+        resolvedId = items[0].id;
+      }
+      if (resolvedId) {
+        localStorage.setItem("tasklist:activeListId", resolvedId);
+        setActiveListId(resolvedId);
+      }
+      setLoadState("ready");
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : "network error");
+      setLoadState("error");
+    }
+  }, []);
+
+  useEffect(() => {
+    loadLists();
+  }, [loadLists]);
+
+  const loadTasks = useCallback(async () => {
+    if (!activeListId) return;
+    try {
+      const today = new Date().toISOString().slice(0, 10);
+      let items = await listTasks(activeListId, {
+        status: filters.status,
+        priority: filters.priority,
+        dueBefore: filters.overdue ? today : undefined,
+      });
+      if (filters.dueToday) {
+        items = items.filter((t) => t.dueDate === today);
+      }
+      setTasks(items);
+    } catch (err) {
+      setErrorMessage(err instanceof ApiError ? err.message : "network error");
+      setLoadState("error");
+    }
+  }, [activeListId, filters]);
+
+  useEffect(() => {
+    if (activeListId) {
+      loadTasks();
+    }
+  }, [activeListId, loadTasks]);
+
   function showToast(msg: string) {
     setToast(msg);
     setTimeout(() => setToast(null), 2500);
   }
 
-  const fetchLists = useCallback(async () => {
-    setListsLoading(true);
-    try {
-      const data = await getLists();
-      const items = data.items ?? [];
-      setLists(items);
-
-      const storedId = localStorage.getItem("tasklist:activeListId");
-      let targetId: string | null = null;
-      if (storedId && items.some((l) => l.id === storedId)) {
-        targetId = storedId;
-      } else if (items.length > 0) {
-        targetId = items[0].id;
-        localStorage.setItem("tasklist:activeListId", targetId);
-      } else {
-        targetId = null;
-      }
-
-      setActiveListId(targetId);
-      setListsLoading(false);
-      return { items, targetId };
-    } catch (err) {
-      setListsLoading(false);
-      setErrorMessage(err instanceof ApiError ? err.message : "network error");
-      setLoadState("error");
-      return null;
-    }
-  }, []);
-
-  const fetchTasks = useCallback(
-    async (currentListId: string | null) => {
-      if (!currentListId) {
-        setTasks([]);
-        setLoadState("ready");
-        return;
-      }
-      setLoadState("loading");
-      try {
-        const today = new Date().toISOString().slice(0, 10);
-        let items = await listTasks(currentListId, {
-          status: filters.status,
-          priority: filters.priority,
-          dueBefore: filters.overdue ? today : undefined,
-        });
-        if (filters.dueToday) {
-          items = items.filter((t) => t.dueDate === today);
-        }
-        setTasks(items);
-        setLoadState("ready");
-      } catch (err) {
-        setErrorMessage(err instanceof ApiError ? err.message : "network error");
-        setLoadState("error");
-      }
-    },
-    [filters],
-  );
-
-  useEffect(() => {
-    fetchLists();
-  }, [fetchLists]);
-
-  useEffect(() => {
-    if (activeListId) {
-      fetchTasks(activeListId);
-    }
-  }, [activeListId, fetchTasks]);
-
-  const handleRetry = async () => {
-    const result = await fetchLists();
-    if (result && result.targetId) {
-      await fetchTasks(result.targetId);
-    }
-  };
-
-  const handleSelectList = (id: string) => {
+  function handleSelectList(id: string) {
     setActiveListId(id);
     localStorage.setItem("tasklist:activeListId", id);
-  };
+  }
 
-  const handleStarToggle = async (id: string, nextStarred: boolean) => {
-    const prevLists = lists;
-    // Optimistic update (<100ms)
+  async function handleToggleListStar(id: string, nextStarred: boolean) {
+    const originalLists = lists;
     setLists((prev) => prev.map((l) => (l.id === id ? { ...l, starred: nextStarred } : l)));
     try {
       const updated = await updateList(id, { starred: nextStarred });
       setLists((prev) => prev.map((l) => (l.id === id ? updated : l)));
     } catch (err) {
-      setLists(prevLists);
+      setLists(originalLists);
       showToast("Couldn't update list starred status");
     }
-  };
+  }
 
   async function handleAdd(title: string) {
     if (!activeListId) return;
@@ -138,6 +114,7 @@ export default function App() {
       status: "open",
       priority: "medium",
       dueDate: null,
+      starred: false,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       completedAt: null,
@@ -159,18 +136,23 @@ export default function App() {
       const updated = wasDone ? await reopenTask(task.id) : await completeTask(task.id);
       setTasks((prev) => prev.map((t) => (t.id === task.id ? updated : t)));
     } catch (err) {
-      if (activeListId) {
-        await fetchTasks(activeListId);
-      }
+      await loadTasks();
       showToast(err instanceof ApiError ? err.message : "Couldn't update task");
     }
   }
 
-  async function handleUpdate(id: string, patch: Partial<Pick<Task, "title" | "priority" | "dueDate">>) {
+  async function handleUpdate(
+    id: string,
+    patch: Partial<Pick<Task, "title" | "priority" | "dueDate" | "starred">>,
+  ) {
+    const original = tasks.find((t) => t.id === id);
+    if (!original) return;
+    setTasks((prev) => prev.map((t) => (t.id === id ? { ...t, ...patch } : t)));
     try {
       const updated = await updateTask(id, patch);
       setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
     } catch (err) {
+      setTasks((prev) => prev.map((t) => (t.id === id ? original : t)));
       showToast(err instanceof ApiError ? err.message : "Couldn't save changes");
     }
   }
@@ -190,26 +172,18 @@ export default function App() {
 
   return (
     <main className="app">
-      <header className="app-header">
-        <ListSwitcher
-          lists={lists}
-          activeListId={activeListId}
-          onSelectList={handleSelectList}
-          disabled={listsLoading}
-        />
-        {activeList && (
-          <ListStarToggle
-            list={activeList}
-            onToggle={handleStarToggle}
-            disabled={listsLoading}
-          />
-        )}
-      </header>
-      <AddTaskInput onAdd={handleAdd} />
-      <FilterBar filters={filters} onChange={setFilters} />
-      {loadState === "error" && <ErrorState message={errorMessage} onRetry={handleRetry} />}
-      {loadState !== "error" && (
-        <TaskList tasks={tasks} onToggle={handleToggle} onUpdate={handleUpdate} onDelete={handleDelete} />
+      {loadState === "error" ? (
+        <ErrorState message={errorMessage} onRetry={loadLists} />
+      ) : (
+        <>
+          <header className="app-header">
+            <ListSwitcher lists={lists} activeListId={activeListId} onSelectList={handleSelectList} />
+            {activeList && <ListStarToggle list={activeList} onToggle={handleToggleListStar} />}
+          </header>
+          <AddTaskInput onAdd={handleAdd} />
+          <FilterBar filters={filters} onChange={setFilters} />
+          <TaskList tasks={tasks} onToggle={handleToggle} onUpdate={handleUpdate} onDelete={handleDelete} />
+        </>
       )}
       {toast && (
         <div className="toast" role="status">

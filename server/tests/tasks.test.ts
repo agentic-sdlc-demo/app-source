@@ -1,9 +1,11 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import Database from "better-sqlite3";
 import { Express } from "express";
 import request from "supertest";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { migrateSchema } from "../src/db";
 
 let app: Express;
 let listId: string;
@@ -66,5 +68,122 @@ describe("task lifecycle", () => {
   it("404s for an unknown list", async () => {
     const res = await request(app).get("/api/lists/does-not-exist/tasks");
     expect(res.status).toBe(404);
+  });
+});
+
+describe("starred tasks and top-pinning (TAS-40, TAS-41, TAS-44)", () => {
+  it("safely adds starred column if absent on boot migration", () => {
+    const legacyDbPath = join(mkdtempSync(join(tmpdir(), "legacy-tasks-")), "legacy.db");
+    const legacyDb = new Database(legacyDbPath);
+    legacyDb.exec(`
+      CREATE TABLE tasks (
+        id TEXT PRIMARY KEY,
+        listId TEXT NOT NULL,
+        title TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'open',
+        priority TEXT NOT NULL DEFAULT 'medium',
+        dueDate TEXT,
+        createdAt TEXT NOT NULL,
+        updatedAt TEXT NOT NULL,
+        completedAt TEXT
+      );
+      INSERT INTO tasks (id, listId, title, status, priority, dueDate, createdAt, updatedAt, completedAt)
+      VALUES ('legacy-t1', 'l1', 'Legacy Task', 'open', 'medium', NULL, '2026-01-01', '2026-01-01', NULL);
+    `);
+
+    migrateSchema(legacyDb);
+
+    const cols = legacyDb.prepare("PRAGMA table_info(tasks)").all() as { name: string }[];
+    expect(cols.some((c) => c.name === "starred")).toBe(true);
+
+    const row = legacyDb.prepare("SELECT * FROM tasks WHERE id = 'legacy-t1'").get() as { starred: number };
+    expect(row.starred).toBe(0);
+
+    // Idempotent: running again does not throw
+    expect(() => migrateSchema(legacyDb)).not.toThrow();
+    legacyDb.close();
+  });
+
+  it("defaults starred to false on task creation", async () => {
+    const res = await request(app).post(`/api/lists/${listId}/tasks`).send({ title: "New unstarred task" });
+    expect(res.status).toBe(201);
+    expect(res.body.starred).toBe(false);
+  });
+
+  it("patches task with starred: true, updates updatedAt, and emits structured audit log", async () => {
+    const create = await request(app).post(`/api/lists/${listId}/tasks`).send({ title: "Task to star" });
+    const taskId = create.body.id;
+    const initialUpdatedAt = create.body.updatedAt;
+
+    await new Promise((r) => setTimeout(r, 10));
+
+    const logSpy = vi.spyOn(console, "log");
+    const patchRes = await request(app).patch(`/api/tasks/${taskId}`).send({ starred: true });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.starred).toBe(true);
+    expect(new Date(patchRes.body.updatedAt).getTime()).toBeGreaterThanOrEqual(new Date(initialUpdatedAt).getTime());
+
+    const auditCall = logSpy.mock.calls.find((call) => {
+      try {
+        const parsed = JSON.parse(call[0]);
+        return parsed.action === "task.update" && parsed.entityId === taskId;
+      } catch {
+        return false;
+      }
+    });
+    expect(auditCall).toBeDefined();
+    logSpy.mockRestore();
+  });
+
+  it("patches task with starred: false", async () => {
+    const create = await request(app).post(`/api/lists/${listId}/tasks`).send({ title: "Task to unstar" });
+    const taskId = create.body.id;
+    await request(app).patch(`/api/tasks/${taskId}`).send({ starred: true });
+    const patchRes = await request(app).patch(`/api/tasks/${taskId}`).send({ starred: false });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.starred).toBe(false);
+  });
+
+  it("rejects PATCH with invalid starred types", async () => {
+    const create = await request(app).post(`/api/lists/${listId}/tasks`).send({ title: "Type check" });
+    const taskId = create.body.id;
+
+    const resStr = await request(app).patch(`/api/tasks/${taskId}`).send({ starred: "yes" });
+    expect(resStr.status).toBe(400);
+    expect(resStr.body.error.code).toBe("validation_error");
+
+    const resNum = await request(app).patch(`/api/tasks/${taskId}`).send({ starred: 1 });
+    expect(resNum.status).toBe(400);
+    expect(resNum.body.error.code).toBe("validation_error");
+  });
+
+  it("returns starred tasks before unstarred tasks for open and done tasks", async () => {
+    const t1 = await request(app).post(`/api/lists/${listId}/tasks`).send({ title: "Sort T1 (older)" });
+    await new Promise((r) => setTimeout(r, 10));
+    const t2 = await request(app).post(`/api/lists/${listId}/tasks`).send({ title: "Sort T2 (newer)" });
+
+    // Star t1
+    await request(app).patch(`/api/tasks/${t1.body.id}`).send({ starred: true });
+
+    // Open tasks list
+    const openRes = await request(app).get(`/api/lists/${listId}/tasks?status=open`);
+    expect(openRes.status).toBe(200);
+    const openIds = openRes.body.items.map((t: { id: string }) => t.id);
+    expect(openIds.indexOf(t1.body.id)).toBeLessThan(openIds.indexOf(t2.body.id));
+    expect(openRes.body.items.find((t: { id: string }) => t.id === t1.body.id).starred).toBe(true);
+    expect(openRes.body.items.find((t: { id: string }) => t.id === t2.body.id).starred).toBe(false);
+
+    // Complete both tasks
+    await request(app).post(`/api/tasks/${t1.body.id}/complete`);
+    await new Promise((r) => setTimeout(r, 10));
+    await request(app).post(`/api/tasks/${t2.body.id}/complete`);
+
+    // Done tasks list
+    const doneRes = await request(app).get(`/api/lists/${listId}/tasks?status=done`);
+    expect(doneRes.status).toBe(200);
+    const doneIds = doneRes.body.items.map((t: { id: string }) => t.id);
+    expect(doneIds.indexOf(t1.body.id)).toBeLessThan(doneIds.indexOf(t2.body.id));
+    expect(doneRes.body.items.find((t: { id: string }) => t.id === t1.body.id).starred).toBe(true);
+    expect(doneRes.body.items.find((t: { id: string }) => t.id === t2.body.id).starred).toBe(false);
   });
 });
