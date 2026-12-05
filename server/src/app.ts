@@ -1,5 +1,6 @@
 import path from "node:path";
 import express, { Express } from "express";
+import compression from "compression";
 import { errorHandler, notFound } from "./middleware/errors";
 import { recordRequest } from "./metrics";
 import { docsRouter } from "./routes/docs";
@@ -9,6 +10,7 @@ import { tasksRouter } from "./routes/tasks";
 
 export function createApp(): Express {
   const app = express();
+  app.use(compression());
   app.use(express.json({ limit: "100kb" }));
 
   // security-baseline: restrictive headers on every response.
