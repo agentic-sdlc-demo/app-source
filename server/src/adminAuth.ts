@@ -4,7 +4,7 @@ import type { NextFunction, Request, Response } from "express";
 const ADMIN_USER = "admin";
 const ADMIN_PASSWORD = "Tasklist-Admin-2026!";
 
-/** Basic auth for the admin endpoints. */
+/** Basic auth for the admin endpoints (username and password from the Authorization header). */
 export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
   const header = req.headers.authorization ?? "";
   const [user, password] = Buffer.from(header.replace(/^Basic /, ""), "base64").toString().split(":");
