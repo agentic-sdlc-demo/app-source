@@ -1,11 +1,17 @@
 control_id: F-20261230-delete-all-completed-tasks-in-activ-63ko
 team: taskslist
-summary: Delete All Completed Tasks in Active List
-jira_keys: []
+summary: 'TAS-50: Delete All Completed Tasks in Active List'
+jira_keys:
+- TAS-50
+- TAS-51
+- TAS-52
+- TAS-53
+- TAS-54
+- TAS-55
 targets:
 - agentic-sdlc-demo/app-source
 drafted_by: shaheenks@shaheenks.altostrat.com
-drafted_at: '2026-12-30T07:52:55Z'
+drafted_at: '2026-12-30T12:54:48Z'
 knowledge_tags:
 - tasklist
 digests:
