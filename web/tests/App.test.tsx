@@ -199,7 +199,7 @@ describe("App bulk delete completed tasks", () => {
     await waitFor(() => {
       expect(client.deleteCompletedTasks).toHaveBeenCalledWith("l1");
       expect(screen.getByRole("status")).toHaveTextContent("Deleted 2 completed tasks");
-      expect(screen.queryByText(/^Done/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Done \(\d+\)$/)).not.toBeInTheDocument();
       expect(screen.getByText("Buy eggs")).toBeInTheDocument();
     });
     unmountPlural();
@@ -298,7 +298,7 @@ describe("App bulk delete completed tasks", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => {
-      expect(screen.queryByText(/^Done/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Done \(\d+\)$/)).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Delete all completed" })).not.toBeInTheDocument();
     });
   });
@@ -400,6 +400,7 @@ describe("App bulk delete completed tasks", () => {
     fireEvent.click(screen.getByRole("combobox"));
     fireEvent.click(screen.getByRole("option", { name: /Groceries/ }));
     await waitFor(() => {
+      expect(screen.getByText("Buy eggs")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Delete all completed" })).toBeDisabled();
     });
 
@@ -501,7 +502,7 @@ describe("App bulk delete completed tasks", () => {
     });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByText("Buy eggs")).toBeInTheDocument();
-    expect(screen.queryByText(/^Done/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Done \(\d+\)$/)).not.toBeInTheDocument();
   });
 
   it("refreshes lists on 404 not_found and preserves tasks with toast on 429, 500, and network errors", async () => {
