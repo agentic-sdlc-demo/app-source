@@ -122,6 +122,16 @@ tasksRouter.post("/lists/:listId/tasks", rateLimit, validateBody(createTaskSchem
   res.status(201).location(`/api/tasks/${id}`).json(serializeTask(requireTask(id)));
 });
 
+tasksRouter.delete("/lists/:listId/tasks/completed", rateLimit, (req, res) => {
+  requireList(req.params.listId);
+  const result = db
+    .prepare("DELETE FROM tasks WHERE listId = ? AND status = 'done'")
+    .run(req.params.listId);
+  const deletedCount = result.changes;
+  audit("tasks.delete_completed", req.params.listId, { deletedCount });
+  res.status(200).json({ deletedCount });
+});
+
 tasksRouter.patch("/tasks/:id", rateLimit, validateBody(patchTaskSchema), (req, res) => {
   requireTask(req.params.id);
   const now = new Date().toISOString();

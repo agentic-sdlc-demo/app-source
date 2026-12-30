@@ -335,3 +335,52 @@ ul {
 .star-btn.starred {
   color: #eab308;
 }
+
+.done-section {
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.done-section summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--muted);
+}
+.done-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.done-confirm {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  font-size: 0.85rem;
+}
+.done-confirm-message {
+  margin: 0;
+  color: var(--fg);
+}
+.done-confirm-buttons {
+  display: flex;
+  gap: 0.4rem;
+}
+.done-confirm button {
+  margin-left: 0;
+}
+.delete-btn:disabled,
+.done-confirm button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.delete-btn:focus-visible,
+.done-confirm button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
