@@ -1,0 +1,14 @@
+control_id: F-20261230-delete-all-completed-tasks-in-activ-63ko
+team: taskslist
+summary: Delete All Completed Tasks in Active List
+jira_keys: []
+targets:
+- agentic-sdlc-demo/app-source
+drafted_by: shaheenks@shaheenks.altostrat.com
+drafted_at: '2026-12-30T07:52:55Z'
+knowledge_tags:
+- tasklist
+digests:
+  feature: 40fefac6f70e3b5f41ea1b388307e40ee300b656b41ea975e2aa4788032da7b9
+  design: 5c8134124b34002c1c8d0833e009e270d704a90b8596c7fea252f1dbea82ce2b
+  plan: fbf0215882d09e76393aba1a926c43e71f99ee2e22782c5e28785806ded4b03e
