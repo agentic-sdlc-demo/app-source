@@ -183,11 +183,12 @@ describe("App bulk delete completed tasks", () => {
   });
 
   it("calls deleteCompletedTasks, refreshes tasks, and shows plural, singular, and zero toasts", async () => {
+    // Plural toast
     vi.mocked(client.listTasks)
       .mockResolvedValueOnce([l1Open, l1Done1, l1Done2])
       .mockResolvedValueOnce([l1Open]);
 
-    render(<App />);
+    const { unmount: unmountPlural } = render(<App />);
     await waitFor(() => {
       expect(screen.getByRole("button", { name: "Delete all completed" })).toBeInTheDocument();
     });
@@ -201,22 +202,23 @@ describe("App bulk delete completed tasks", () => {
       expect(screen.queryByText(/^Done/)).not.toBeInTheDocument();
       expect(screen.getByText("Buy eggs")).toBeInTheDocument();
     });
+    unmountPlural();
 
     // Singular toast
     vi.mocked(client.deleteCompletedTasks).mockResolvedValueOnce({ deletedCount: 1 });
     vi.mocked(client.listTasks)
       .mockResolvedValueOnce([l1Open, l1Done1])
       .mockResolvedValueOnce([l1Open]);
-    const { unmount } = render(<App />);
+    const { unmount: unmountSingular } = render(<App />);
     await waitFor(() => {
-      expect(screen.getAllByRole("button", { name: "Delete all completed" }).length).toBeGreaterThan(0);
+      expect(screen.getByRole("button", { name: "Delete all completed" })).toBeInTheDocument();
     });
-    fireEvent.click(screen.getAllByRole("button", { name: "Delete all completed" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Delete all completed" }));
     fireEvent.click(screen.getByRole("button", { name: "Yes, delete all" }));
     await waitFor(() => {
       expect(screen.getByRole("status")).toHaveTextContent("Deleted 1 completed task");
     });
-    unmount();
+    unmountSingular();
 
     // Zero toast
     vi.mocked(client.deleteCompletedTasks).mockResolvedValueOnce({ deletedCount: 0 });
@@ -458,6 +460,7 @@ describe("App bulk delete completed tasks", () => {
     render(<App />);
     await waitFor(() => {
       expect(screen.getByRole("combobox")).toHaveTextContent("Groceries");
+      expect(client.listTasks).toHaveBeenCalledWith("l1", expect.any(Object));
     });
 
     // Switch to l2 before l1 resolves
