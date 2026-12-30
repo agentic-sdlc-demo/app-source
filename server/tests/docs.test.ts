@@ -40,11 +40,22 @@ describe("OpenAPI specification delivery (TAS-34, TAS-37)", () => {
     // Path coverage
     expect(parsed.paths).toHaveProperty("/api/lists");
     expect(parsed.paths).toHaveProperty("/api/lists/{listId}/tasks");
+    expect(parsed.paths).toHaveProperty("/api/lists/{listId}/tasks/completed");
     expect(parsed.paths).toHaveProperty("/api/tasks/{id}");
     expect(parsed.paths).toHaveProperty("/api/tasks/{id}/complete");
     expect(parsed.paths).toHaveProperty("/api/tasks/{id}/reopen");
     expect(parsed.paths).toHaveProperty("/healthz");
     expect(parsed.paths).toHaveProperty("/metrics");
+
+    const bulkDeleteOp = parsed.paths["/api/lists/{listId}/tasks/completed"].delete;
+    expect(bulkDeleteOp).toBeDefined();
+    expect(bulkDeleteOp.operationId).toBe("deleteCompletedTasksForList");
+    expect(bulkDeleteOp.responses["200"].content["application/json"].schema.$ref).toBe(
+      "#/components/schemas/DeleteCompletedTasksResponse",
+    );
+    expect(bulkDeleteOp.responses).toHaveProperty("404");
+    expect(bulkDeleteOp.responses).toHaveProperty("429");
+    expect(bulkDeleteOp.responses).toHaveProperty("500");
 
     // Component schemas coverage
     const schemas = parsed.components.schemas;
@@ -56,6 +67,12 @@ describe("OpenAPI specification delivery (TAS-34, TAS-37)", () => {
     expect(schemas).toHaveProperty("CreateListRequest");
     expect(schemas).toHaveProperty("CreateTaskRequest");
     expect(schemas).toHaveProperty("PatchTaskRequest");
+    expect(schemas).toHaveProperty("DeleteCompletedTasksResponse");
+    expect(schemas.DeleteCompletedTasksResponse.required).toContain("deletedCount");
+    expect(schemas.DeleteCompletedTasksResponse.properties.deletedCount).toMatchObject({
+      type: "integer",
+      minimum: 0,
+    });
 
     // Check ErrorResponse error codes enum (TAS-34)
     expect(schemas.ErrorResponse.properties.error.properties.code.enum).toEqual([

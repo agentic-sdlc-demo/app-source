@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ApiError,
   completeTask,
   createTask,
+  deleteCompletedTasks,
   deleteTask,
   getLists,
   listTasks,
@@ -29,6 +30,12 @@ export default function App() {
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [errorMessage, setErrorMessage] = useState("");
   const [toast, setToast] = useState<string | null>(null);
+  const [deletingListId, setDeletingListId] = useState<string | null>(null);
+
+  const activeListIdRef = useRef<string | null>(activeListId);
+  activeListIdRef.current = activeListId;
+  const deletingListIdRef = useRef<string | null>(null);
+  const loadTasksSeqRef = useRef(0);
 
   const loadLists = useCallback(async () => {
     setLoadState("loading");
@@ -45,6 +52,7 @@ export default function App() {
       }
       if (resolvedId) {
         localStorage.setItem("tasklist:activeListId", resolvedId);
+        activeListIdRef.current = resolvedId;
         setActiveListId(resolvedId);
       }
       setLoadState("ready");
@@ -58,24 +66,42 @@ export default function App() {
     loadLists();
   }, [loadLists]);
 
-  const loadTasks = useCallback(async () => {
-    if (!activeListId) return;
-    try {
-      const today = new Date().toISOString().slice(0, 10);
-      let items = await listTasks(activeListId, {
-        status: filters.status,
-        priority: filters.priority,
-        dueBefore: filters.overdue ? today : undefined,
-      });
-      if (filters.dueToday) {
-        items = items.filter((t) => t.dueDate === today);
+  const loadTasks = useCallback(
+    async (options?: { suppressFullPageError?: boolean }): Promise<"ok" | "stale" | "error"> => {
+      const targetListId = activeListId;
+      if (!targetListId) return "stale";
+      const seq = ++loadTasksSeqRef.current;
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        let items = await listTasks(targetListId, {
+          status: filters.status,
+          priority: filters.priority,
+          dueBefore: filters.overdue ? today : undefined,
+        });
+        if (seq !== loadTasksSeqRef.current || activeListIdRef.current !== targetListId) {
+          return "stale";
+        }
+        if (filters.dueToday) {
+          items = items.filter((t) => t.dueDate === today);
+        }
+        setTasks(items);
+        return "ok";
+      } catch (err) {
+        if (seq !== loadTasksSeqRef.current || activeListIdRef.current !== targetListId) {
+          return "stale";
+        }
+        if (!options?.suppressFullPageError) {
+          setErrorMessage(err instanceof ApiError ? err.message : "network error");
+          setLoadState("error");
+        }
+        return "error";
       }
-      setTasks(items);
-    } catch (err) {
-      setErrorMessage(err instanceof ApiError ? err.message : "network error");
-      setLoadState("error");
-    }
-  }, [activeListId, filters]);
+    },
+    [activeListId, filters],
+  );
+
+  const loadTasksRef = useRef(loadTasks);
+  loadTasksRef.current = loadTasks;
 
   useEffect(() => {
     if (activeListId) {
@@ -89,6 +115,7 @@ export default function App() {
   }
 
   function handleSelectList(id: string) {
+    activeListIdRef.current = id;
     setActiveListId(id);
     localStorage.setItem("tasklist:activeListId", id);
   }
@@ -168,7 +195,47 @@ export default function App() {
     }
   }
 
+  async function handleDeleteCompleted() {
+    const targetListId = activeListIdRef.current;
+    if (!targetListId || deletingListIdRef.current === targetListId) return;
+    deletingListIdRef.current = targetListId;
+    setDeletingListId(targetListId);
+    try {
+      const { deletedCount } = await deleteCompletedTasks(targetListId);
+      if (activeListIdRef.current !== targetListId) return;
+      const result = await loadTasksRef.current({ suppressFullPageError: true });
+      if (activeListIdRef.current !== targetListId) return;
+      const baseMsg =
+        deletedCount === 0
+          ? "No completed tasks to delete"
+          : deletedCount === 1
+            ? "Deleted 1 completed task"
+            : `Deleted ${deletedCount} completed tasks`;
+      if (result === "error") {
+        setTasks((prev) => prev.filter((t) => t.status !== "done"));
+        showToast(`${baseMsg}, but couldn't refresh the list`);
+      } else {
+        showToast(baseMsg);
+      }
+    } catch (err) {
+      if (activeListIdRef.current !== targetListId) return;
+      if (err instanceof ApiError && err.code === "not_found") {
+        await loadLists();
+        showToast(err.message);
+      } else {
+        showToast(err instanceof ApiError ? err.message : "Couldn't delete completed tasks");
+      }
+    } finally {
+      if (deletingListIdRef.current === targetListId) {
+        deletingListIdRef.current = null;
+      }
+      setDeletingListId((curr) => (curr === targetListId ? null : curr));
+    }
+  }
+
   const activeList = lists.find((l) => l.id === activeListId);
+  const isDeletingCompleted = activeListId !== null && deletingListId === activeListId;
+  const isFiltered = Boolean(filters.priority || filters.overdue || filters.dueToday);
 
   return (
     <main className="app">
@@ -182,7 +249,16 @@ export default function App() {
           </header>
           <AddTaskInput onAdd={handleAdd} />
           <FilterBar filters={filters} onChange={setFilters} />
-          <TaskList tasks={tasks} onToggle={handleToggle} onUpdate={handleUpdate} onDelete={handleDelete} />
+          <TaskList
+            key={activeListId ?? "none"}
+            tasks={tasks}
+            onToggle={handleToggle}
+            onUpdate={handleUpdate}
+            onDelete={handleDelete}
+            onDeleteCompleted={handleDeleteCompleted}
+            isDeletingCompleted={isDeletingCompleted}
+            isFiltered={isFiltered}
+          />
         </>
       )}
       {toast && (

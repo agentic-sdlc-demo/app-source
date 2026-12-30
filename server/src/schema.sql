@@ -22,3 +22,4 @@ CREATE TABLE IF NOT EXISTS tasks (
 CREATE INDEX IF NOT EXISTS idx_lists_starred_createdAt ON lists(starred, createdAt);
 CREATE INDEX IF NOT EXISTS idx_tasks_listId ON tasks(listId);
 CREATE INDEX IF NOT EXISTS idx_tasks_status ON tasks(status);
+CREATE INDEX IF NOT EXISTS idx_tasks_listId_status ON tasks(listId, status);

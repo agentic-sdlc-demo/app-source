@@ -123,3 +123,12 @@ export async function deleteTask(id: string): Promise<void> {
   const res = await fetch(`/api/tasks/${id}`, { method: "DELETE" });
   return handle<void>(res);
 }
+
+export interface DeleteCompletedTasksResult {
+  deletedCount: number;
+}
+
+export async function deleteCompletedTasks(listId: string): Promise<DeleteCompletedTasksResult> {
+  const res = await fetch(`/api/lists/${listId}/tasks/completed`, { method: "DELETE" });
+  return handle<DeleteCompletedTasksResult>(res);
+}
