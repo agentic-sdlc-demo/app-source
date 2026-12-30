@@ -11,10 +11,10 @@ jira_keys:
 targets:
 - agentic-sdlc-demo/app-source
 drafted_by: shaheenks@shaheenks.altostrat.com
-drafted_at: '2026-12-30T12:54:48Z'
+drafted_at: '2026-12-30T14:38:12Z'
 knowledge_tags:
 - tasklist
 digests:
-  feature: 40fefac6f70e3b5f41ea1b388307e40ee300b656b41ea975e2aa4788032da7b9
-  design: 5c8134124b34002c1c8d0833e009e270d704a90b8596c7fea252f1dbea82ce2b
-  plan: fbf0215882d09e76393aba1a926c43e71f99ee2e22782c5e28785806ded4b03e
+  feature: b93b04b80e3ba42059b7689999165c0be518773e8c9f04b3c6dda381b5099d73
+  design: 4b3283989a9c41936d94094c2d123ae0b86ceb67aa2c922f8202baf21f592b38
+  plan: e6aec3d48324d34f559ce5321cf5d3cea1b5c24be948a0fd141de51d53fd51f9
